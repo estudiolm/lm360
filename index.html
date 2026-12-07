@@ -432,7 +432,7 @@ textarea.inp{min-height:88px;resize:vertical;line-height:1.5}
   <div class="form"><div class="box">
     <div class="eyebrow" id="lgEyebrow">Acesso da equipe</div><h1 id="lgTitle">Entrar no <em>LM 360°</em></h1>
     <div class="grid" style="margin-top:22px">
-      <div><label class="l">E-mail</label><input class="inp" id="lgEmail" type="email" autocomplete="email" placeholder="voce@email.com"></div>
+      <div><label class="l">Usuário</label><input class="inp" id="lgEmail" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="ex.: larissa"></div>
       <div><label class="l">Senha</label><input class="inp" id="lgPass" type="password" autocomplete="current-password" placeholder="••••••••"></div>
     </div>
     <button class="btn rose" id="lgBtn" style="width:100%;margin-top:18px;padding:13px" onclick="entrar()">Entrar</button>
@@ -546,33 +546,36 @@ const b64blob=d=>{const[h,b]=d.split(',');const bin=atob(b),u=new Uint8Array(bin
 window._signup=false;
 function lgModo(sign){window._signup=sign;$('#lgTitle').innerHTML=sign?'Criar <em>acesso</em>':'Entrar no <em>LM 360°</em>';$('#lgBtn').textContent=sign?'Criar conta':'Entrar';$('#lgToggle').textContent=sign?'Já tenho conta. Entrar':'Primeiro acesso? Criar conta';$('#lgPass').autocomplete=sign?'new-password':'current-password';$('#lgErr').textContent='';$('#lgMsg').innerHTML=''}
 function showLogin(){$('#login').classList.remove('hide');$('#loginLogo').src=$('.brand img').src;setTimeout(()=>$('#lgEmail').focus(),50)}
+const DOM_USUARIO='lm360.example.com';
+const paraEmail=u=>{u=u.trim().toLowerCase();return u.includes('@')?u:u.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9._-]/g,'')+'@'+DOM_USUARIO};
+const nomeUsuario=e=>e.endsWith('@'+DOM_USUARIO)?e.split('@')[0]:e;
 async function entrar(){
-  const email=$('#lgEmail').value.trim(),password=$('#lgPass').value,b=$('#lgBtn');$('#lgErr').textContent='';$('#lgMsg').innerHTML='';
-  if(!email||!password)return $('#lgErr').textContent='Preencha e-mail e senha.';
+  const email=paraEmail($('#lgEmail').value),password=$('#lgPass').value,b=$('#lgBtn');$('#lgErr').textContent='';$('#lgMsg').innerHTML='';
+  if(!$('#lgEmail').value.trim()||!password)return $('#lgErr').textContent='Preencha usuário e senha.';
   if(window._signup&&password.length<8)return $('#lgErr').textContent='Use uma senha com pelo menos 8 caracteres.';
   b.disabled=true;
   try{
     if(window._signup){
       const{data,error}=await sb.auth.signUp({email,password,options:{emailRedirectTo:location.protocol.startsWith('http')?location.href.split('#')[0]:undefined}});
       if(error)throw error;
-      if(!data.session){$('#lgMsg').innerHTML='<div class="msg">Conta criada. Enviamos um e-mail de confirmação: clique no link e depois volte aqui para entrar.</div>';lgModo(false);return}
+      if(!data.session){$('#lgMsg').innerHTML=email.endsWith('@'+DOM_USUARIO)?'<div class="msg" style="background:var(--sand-l);color:var(--sand)">Conta criada, mas o Supabase ainda exige confirmação por e-mail. Desligue “Confirm email” no Supabase e crie a conta de novo com outro usuário.</div>':'<div class="msg">Conta criada. Enviamos um e-mail de confirmação: clique no link e depois volte aqui para entrar.</div>';lgModo(false);return}
     }else{
       const{error}=await sb.auth.signInWithPassword({email,password});if(error)throw error;
     }
     await iniciar();
   }catch(e){$('#lgErr').textContent=traduz(e.message)}finally{b.disabled=false}
 }
-function traduz(m=''){if(/Invalid login/i.test(m))return'E-mail ou senha incorretos.';if(/not confirmed/i.test(m))return'Confirme o e-mail pelo link que enviamos antes de entrar.';if(/already registered/i.test(m))return'Este e-mail já tem conta. Use Entrar.';if(/rate limit/i.test(m))return'Muitas tentativas. Aguarde alguns minutos.';return m}
-async function esqueci(){const email=$('#lgEmail').value.trim();if(!email)return $('#lgErr').textContent='Digite seu e-mail acima e clique de novo.';const{error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.protocol.startsWith('http')?location.href.split('#')[0]:undefined});$('#lgMsg').innerHTML=error?'':'<div class="msg">Se o e-mail existir, enviamos um link para redefinir a senha.</div>';if(error)$('#lgErr').textContent=traduz(error.message)}
+function traduz(m=''){if(/Invalid login/i.test(m))return'Usuário ou senha incorretos.';if(/invalid.*email|email.*invalid/i.test(m))return'Usuário inválido. Use só letras, números, ponto ou traço.';if(/not confirmed/i.test(m))return'Confirme o e-mail pelo link que enviamos antes de entrar.';if(/already registered/i.test(m))return'Este e-mail já tem conta. Use Entrar.';if(/rate limit/i.test(m))return'Muitas tentativas. Aguarde alguns minutos.';return m}
+async function esqueci(){const raw=$('#lgEmail').value.trim();if(!raw)return $('#lgErr').textContent='Digite seu usuário acima e clique de novo.';if(!raw.includes('@'))return $('#lgMsg').innerHTML='<div class="msg" style="background:var(--sand-l);color:var(--sand)">Login por usuário não recebe e-mail. Peça à administradora para redefinir sua senha no Supabase.</div>';const email=raw;const{error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.protocol.startsWith('http')?location.href.split('#')[0]:undefined});$('#lgMsg').innerHTML=error?'':'<div class="msg">Se o e-mail existir, enviamos um link para redefinir a senha.</div>';if(error)$('#lgErr').textContent=traduz(error.message)}
 async function sair(){if(!confirm('Sair do LM 360°?'))return;await sb.auth.signOut();location.reload()}
 async function iniciar(){
   const{data:{session}}=await sb.auth.getSession();
   if(!session)return showLogin();
   const{data:eq}=await sb.from('equipe').select('*').eq('user_id',session.user.id).maybeSingle();
-  if(!eq){showLogin();$('#lgErr').textContent='';$('#lgMsg').innerHTML='<div class="msg" style="background:var(--sand-l);color:var(--sand)">Sua conta ainda não foi liberada. Peça à administradora para liberar o acesso de '+esc(session.user.email)+'.</div>';await sb.auth.signOut();return}
+  if(!eq){showLogin();$('#lgErr').textContent='';$('#lgMsg').innerHTML='<div class="msg" style="background:var(--sand-l);color:var(--sand)">Sua conta ainda não foi liberada. Peça à administradora para liberar o acesso de '+esc(nomeUsuario(session.user.email))+'.</div>';await sb.auth.signOut();return}
   EU={...eq,email:session.user.email};
   $('#login').classList.add('hide');
-  $('#meNome').textContent=eq.nome||session.user.email.split('@')[0];$('#meEmail').textContent=session.user.email;$('#meAv').textContent=ini(eq.nome||session.user.email);
+  const un=nomeUsuario(session.user.email);const nm=eq.nome||un.split('@')[0];$('#meNome').textContent=nm.charAt(0).toUpperCase()+nm.slice(1);$('#meEmail').textContent=un.includes('@')?un:'@'+un;$('#meAv').textContent=ini(nm);
   await carregar();
 }
 sb.auth.onAuthStateChange(ev=>{if(ev==='PASSWORD_RECOVERY'){setTimeout(async()=>{const np=prompt('Digite a nova senha (mínimo 8 caracteres):');if(np&&np.length>=8){const{error}=await sb.auth.updateUser({password:np});toast(error?traduz(error.message):'Senha alterada')}},300)}});
@@ -911,11 +914,11 @@ function vProtocolo(){
   <div style="margin-top:18px"><button class="btn ghost sm" onclick="if(confirm('Voltar ao protocolo de exemplo?')){protocolo=JSON.parse(JSON.stringify(PROTOCOLO_PADRAO));salvaConfig('protocolo',protocolo);render()}">Restaurar exemplo</button></div>
   ${EU?.papel==='admin'?`<div class="card" style="margin-top:28px">${fh('users','Equipe e acessos','Quem pode entrar no sistema','--clay-l','--clay')}
     <div id="eqLista" class="muted">Carregando…</div>
-    <p class="muted" style="font-size:12.5px;margin:16px 0 8px">Para liberar alguém: a pessoa cria a conta em "Primeiro acesso" e você digita o e-mail dela aqui.</p>
-    <div class="row"><input class="inp" id="eqEmail" type="email" placeholder="email@exemplo.com" style="flex:1;min-width:200px"><button class="btn" onclick="liberar()">${ic('shield')}Liberar acesso</button></div></div>`:''}`;
-  if(EU?.papel==='admin')sb.from('equipe').select('*').order('created_at').then(({data})=>{$('#eqLista').innerHTML=(data||[]).map(m=>`<div class="list-item" style="cursor:default">${avatar(m.email||'?')}<div class="t"><b>${esc(m.email||'')}</b><span>${m.papel==='admin'?'Administradora':'Equipe'}</span></div>${m.user_id!==EU.user_id?`<button class="btn danger sm" onclick="removerAcesso('${m.user_id}')">Remover</button>`:'<span class="chip">você</span>'}</div>`).join('')});
+    <p class="muted" style="font-size:12.5px;margin:16px 0 8px">Para liberar alguém: a pessoa cria a conta em "Primeiro acesso" e você digita o usuário dela aqui.</p>
+    <div class="row"><input class="inp" id="eqEmail" type="text" autocapitalize="none" placeholder="usuário (ex.: recepcao)" style="flex:1;min-width:200px"><button class="btn" onclick="liberar()">${ic('shield')}Liberar acesso</button></div></div>`:''}`;
+  if(EU?.papel==='admin')sb.from('equipe').select('*').order('created_at').then(({data})=>{$('#eqLista').innerHTML=(data||[]).map(m=>`<div class="list-item" style="cursor:default">${avatar(m.email||'?')}<div class="t"><b>${esc(nomeUsuario(m.email||''))}</b><span>${m.papel==='admin'?'Administradora':'Equipe'}</span></div>${m.user_id!==EU.user_id?`<button class="btn danger sm" onclick="removerAcesso('${m.user_id}')">Remover</button>`:'<span class="chip">você</span>'}</div>`).join('')});
 }
-async function liberar(){const e=$('#eqEmail').value.trim();if(!e)return;const{data,error}=await sb.rpc('liberar_acesso',{p_email:e});if(error)return erro(error,'Não foi possível liberar');toast(data==='ok'?'Acesso liberado':'Esse e-mail ainda não criou conta');if(data==='ok')vProtocolo()}
+async function liberar(){const e=paraEmail($('#eqEmail').value);if(!e)return;const{data,error}=await sb.rpc('liberar_acesso',{p_email:e});if(error)return erro(error,'Não foi possível liberar');toast(data==='ok'?'Acesso liberado':'Esse e-mail ainda não criou conta');if(data==='ok')vProtocolo()}
 async function removerAcesso(u){if(!confirm('Remover o acesso desta pessoa?'))return;const{error}=await sb.rpc('remover_acesso',{p_user:u});if(error)return erro(error);toast('Acesso removido');vProtocolo()}
 function addItem(pi){const n=$('#n_'+pi).value.trim();if(!n)return;const m=$('#m_'+pi).value;protocolo[pi].itens.push({id:'t_'+crypto.randomUUID().slice(0,8),nome:n,un:$('#u_'+pi).value,melhor:m==='texto'||!m?null:m,...(m==='texto'?{tipo:'texto'}:{})});salvaConfig('protocolo',protocolo);toast('Teste adicionado');render()}
 function rmItem(pi,ii){if(!confirm('Remover este teste? Os valores já registrados ficam guardados.'))return;protocolo[pi].itens.splice(ii,1);salvaConfig('protocolo',protocolo);render()}
